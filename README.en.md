@@ -92,7 +92,7 @@ An AP gets the option at its next lease: restart the AP, or wait for the lease r
 ### HACS (recommended)
 
 1. Open **HACS → ⋮ → Custom repositories**.
-2. Add `https://github.com/janlay/tpac`, type **Integration**.
+2. Add `https://github.com/626883422/tpac_fixed`, type **Integration**.
 3. Search for **TPAC**, open it, and select **Download**.
 4. Restart Home Assistant: **Settings → System → ⏻ → Restart Home Assistant**.
 
@@ -102,12 +102,12 @@ From a terminal on the Home Assistant host (for example the **Terminal & SSH** a
 
 ```bash
 cd /tmp
-wget -O tpac.zip https://github.com/janlay/tpac/archive/refs/heads/master.zip
+wget -O tpac.zip https://github.com/626883422/tpac_fixed/archive/refs/heads/master.zip
 unzip -o tpac.zip
 mkdir -p /config/custom_components
 rm -rf /config/custom_components/tpac
-cp -r tpac-master/custom_components/tpac /config/custom_components/
-rm -rf tpac.zip tpac-master
+cp -r tpac_fixed-master/custom_components/tpac /config/custom_components/
+rm -rf tpac.zip tpac_fixed-master
 ha core check && ha core restart
 ```
 
@@ -125,7 +125,7 @@ To update, run the same commands again.
 
 Give your agent (for example Claude Code) SSH access to the Home Assistant host, then paste this prompt:
 
-> Install the TPAC Home Assistant integration from https://github.com/janlay/tpac on my Home Assistant host `<user>@<host>`. Follow the "Before you install" and "Manual" sections of its README:
+> Install the TPAC Home Assistant integration from https://github.com/626883422/tpac_fixed on my Home Assistant host `<user>@<host>`. Follow the "Before you install" and "Manual" sections of its README:
 > 1. Check that UDP 5246 is free on the host (`netstat -ulnp | grep 5246` must print nothing) and tell me the interface names from `ha network info`.
 > 2. Copy `custom_components/tpac` from the `master` branch to `/config/custom_components/tpac`, replacing an older copy.
 > 3. Run `ha core check`. Only if it passes, run `ha core restart`.

@@ -6,8 +6,8 @@ DOMAIN = "tpac"
 EVENT_TPAC = "tpac_event"
 # The TPAC device as Home Assistant shows it.
 HUB_MODEL = "TPAC"
-HUB_MANUFACTURER = "@janlay"
-HUB_URL = "https://github.com/janlay/tpac"
+HUB_MANUFACTURER = "@zhanglongxiang"
+HUB_URL = "https://github.com/626883422/tpac_fixed"
 DEFAULT_INTERFACE = "enp0s1"
 CONF_INTERFACE = "interface"
 UPDATE_INTERVAL = timedelta(seconds=15)

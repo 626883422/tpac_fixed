@@ -92,7 +92,7 @@ dhcp-option=138,192.168.1.10
 ### HACS（推荐）
 
 1. 打开 **HACS → ⋮ → 自定义存储库**。
-2. 添加 `https://github.com/janlay/tpac`，类型选 **集成**。
+2. 添加 `https://github.com/626883422/tpac_fixed`，类型选 **集成**。
 3. 搜索 **TPAC**，打开后选择 **下载**。
 4. 重启 Home Assistant：**设置 → 系统 → 右上角 ⏻ → 重启 Home Assistant**。
 
@@ -102,12 +102,12 @@ dhcp-option=138,192.168.1.10
 
 ```bash
 cd /tmp
-wget -O tpac.zip https://github.com/janlay/tpac/archive/refs/heads/master.zip
+wget -O tpac.zip https://github.com/626883422/tpac_fixed/archive/refs/heads/master.zip
 unzip -o tpac.zip
 mkdir -p /config/custom_components
 rm -rf /config/custom_components/tpac
-cp -r tpac-master/custom_components/tpac /config/custom_components/
-rm -rf tpac.zip tpac-master
+cp -r tpac_fixed-master/custom_components/tpac /config/custom_components/
+rm -rf tpac.zip tpac_fixed-master
 ha core check && ha core restart
 ```
 
@@ -125,7 +125,7 @@ ha core check && ha core restart
 
 让你的 Agent（例如 Claude Code）能通过 SSH 登录 Home Assistant 主机，然后把下面的提示词粘贴给它：
 
-> 在我的 Home Assistant 主机 `<user>@<host>` 上安装 TPAC 集成（https://github.com/janlay/tpac），按其 README 的"安装前准备"和"手动安装"两节操作：
+> 在我的 Home Assistant 主机 `<user>@<host>` 上安装 TPAC 集成（https://github.com/626883422/tpac_fixed），按其 README 的"安装前准备"和"手动安装"两节操作：
 > 1. 检查主机上 UDP 5246 是否空闲（`netstat -ulnp | grep 5246` 应没有输出），并把 `ha network info` 列出的网卡名称告诉我。
 > 2. 把 `master` 分支的 `custom_components/tpac` 复制到 `/config/custom_components/tpac`，覆盖旧版本。
 > 3. 运行 `ha core check`，只有通过后才运行 `ha core restart`。
