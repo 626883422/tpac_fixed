@@ -117,6 +117,13 @@ def message_elements(packet: bytes, *, response: bool = False) -> bytes:
     if control_offset(packet) is None:
         return b""
     offset = ELEMENTS_OFFSET_RESPONSE if response else ELEMENTS_OFFSET_REQUEST
+    if (
+        not response
+        and is_discovery_request(packet)
+        and packet[16:20] == bytes.fromhex("00320010")
+        and packet[36:41] == bytes.fromhex("0014000102")
+    ):
+        offset = 16
     return packet[offset:]
 
 
