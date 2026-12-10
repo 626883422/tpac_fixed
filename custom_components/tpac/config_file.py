@@ -230,6 +230,8 @@ MODEL = "TL-R470GP-AC\u00a07.0".encode()
 DEVICE_CLASS = 3
 SUB_CONFIG_FILE = 0x1C
 FRAGMENT_SIZE = 1280
+_CONFIG_FILE_VENDOR_PREFIX = struct.pack(">IHH", 0, 0, 0x76)
+_CONFIG_FILE_SUB_HEADER = struct.pack(">HH", 1, SUB_CONFIG_FILE)
 _TEMPLATE = json.loads(Path(__file__).with_name("wireless_template.json").read_text())
 _WLAN_SERV = {
     "desc": "", "ssid_code_type": "1", "radius_ip": "0.0.0.0", "radius_port": "1024",
@@ -287,9 +289,20 @@ def wireless_file(
 def message(txid: int, ap_mac: bytes, raw: bytes) -> bytes:
     data = pack(raw)
     body = struct.pack(">I", 3) + ap_mac + struct.pack(">HH", DEVICE_CLASS, len(data)) + data
-    vendor = struct.pack(">HHH", 1, SUB_CONFIG_FILE, len(body)) + body
-    value = struct.pack(">IHHH", 0, 0, 0x76, len(vendor)) + vendor
+    vendor = _CONFIG_FILE_SUB_HEADER + struct.pack(">H", len(body)) + body
+    value = _CONFIG_FILE_VENDOR_PREFIX + struct.pack(">H", len(vendor)) + vendor
     return cc.build(cc.CONFIG_UPDATE_REQUEST, txid, struct.pack(">HH", 0x25, len(value)) + value)
+
+
+def is_config_file_message(message: bytes) -> bool:
+    if cc.message_type(message) != cc.CONFIG_UPDATE_REQUEST:
+        return False
+    return any(
+        element == cc.VENDOR_ELEMENT
+        and value.startswith(_CONFIG_FILE_VENDOR_PREFIX)
+        and value[10:14] == _CONFIG_FILE_SUB_HEADER
+        for element, value in cc.elements(message)
+    )
 
 
 def fragments(msg: bytes, fragment_id: int) -> list[bytes]:

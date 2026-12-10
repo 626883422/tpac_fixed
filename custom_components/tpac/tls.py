@@ -204,10 +204,15 @@ class DtlsSession:
             return
         if wlan is not None or control.is_config_update_response(message):
             acknowledged = self._awaiting
+            txid = capwap_control.transaction_id(message)
+            if acknowledged is None or capwap_control.transaction_id(acknowledged) != txid:
+                return
             self._awaiting = None
-            if acknowledged is not None and wp.has_country_element(acknowledged):
+            if wp.has_country_element(acknowledged):
                 self._on_country_confirmed()
-            nxt = self._config.advance(capwap_control.transaction_id(message))
+            if config_file.is_config_file_message(acknowledged):
+                self._report_config_file_response(message, txid)
+            nxt = self._config.advance(txid)
             if nxt is not None:
                 self._send_config(nxt)
                 return
@@ -239,6 +244,25 @@ class DtlsSession:
         self._awaiting = message
         self._awaiting_at = time.monotonic()
         self._awaiting_tries = 1
+        if config_file.is_config_file_message(message):
+            self._on_event(
+                "wireless_config_sent", "Wireless configuration file sent",
+                {"transaction_id": capwap_control.transaction_id(message)},
+            )
+
+    def _report_config_file_response(self, message: bytes, txid: int) -> None:
+        code = next(
+            (int.from_bytes(value[:4], "big") for element, value in capwap_control.elements(message)
+             if element == 33 and len(value) >= 4),
+            None,
+        )
+        if code is None:
+            event, title = "wireless_config_no_result", "AP replied without a wireless configuration result code"
+        elif code == 0:
+            event, title = "wireless_config_acknowledged", "AP acknowledged the wireless configuration file"
+        else:
+            event, title = "wireless_config_rejected", f"AP rejected the wireless configuration file (code {code})"
+        self._on_event(event, title, {"transaction_id": txid, "result_code": code})
 
     def queue_push(self, messages: list[bytes]) -> None:
         self._push_queue.append(messages)
@@ -321,7 +345,13 @@ class DtlsSession:
                 "giving up on a configuration update to %s after %d tries",
                 self.remote, self._awaiting_tries,
             )
+            timed_out = self._awaiting
             self._awaiting = None
+            if config_file.is_config_file_message(timed_out):
+                self._on_event(
+                    "wireless_config_timeout", "No AP reply to the wireless configuration file",
+                    {"transaction_id": capwap_control.transaction_id(timed_out)},
+                )
             return
         self._awaiting_tries += 1
         self._awaiting_at = time.monotonic()
