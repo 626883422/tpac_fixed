@@ -112,6 +112,7 @@ class Controller:
         self._device_profile: dict[str, list[str]] = {}
         self._device_networks: dict[str, dict[str, wp.WifiNetwork]] = {}
         self._device_country: dict[str, str] = {}
+        self._device_weak_signal_kick: dict[str, dict[str, wp.WeakSignalKick]] = {}
         self._device_info: dict[str, dict] = {}
         self._client_ap: dict[str, str] = {}
         self._left_at: dict[str, float] = {}
@@ -159,6 +160,7 @@ class Controller:
             for identity, slots in raw.get("device_networks", {}).items()
         }
         self._device_country = dict(raw.get("device_country", {}))
+        self._device_weak_signal_kick = dict(raw.get("device_weak_signal_kick", {}))
         self._led_desired = {identity: bool(on) for identity, on in raw.get("led_desired", {}).items()}
         self._device_info = dict(raw.get("device_info", {}))
         self._sync_version = int(raw.get("sync_version", self._sync_version))
@@ -197,6 +199,7 @@ class Controller:
                 for identity, slots in self._device_networks.items()
             },
             "device_country": self._device_country,
+            "device_weak_signal_kick": self._device_weak_signal_kick,
             "led_desired": self._led_desired,
             "device_info": self._device_info,
             "sync_version": self._sync_version,
@@ -256,6 +259,7 @@ class Controller:
             self._device_profile.pop(identity, None)
             self._device_networks.pop(identity, None)
             self._device_country.pop(identity, None)
+            self._device_weak_signal_kick.pop(identity, None)
             self._apply_status.pop(identity, None)
             self._stations.forget(identity)
             self._led.pop(identity, None)
@@ -327,16 +331,52 @@ class Controller:
             names = list(self._device_profile.get(identity, []))
         return self._apply(identity, names, country)
 
+    def set_weak_signal_kick(self, identity: str, settings: dict[str, wp.WeakSignalKick]) -> bool:
+        with self._lock:
+            if identity not in self._adopted:
+                return False
+            remote = self._remote_for(identity)
+            session = self._sessions.get(remote) if remote else None
+            messages = []
+            if session is not None:
+                messages = self._live_config_file(
+                    identity, self._networks_for_identity(identity), self._txid_stream(identity), settings,
+                )
+            self._device_weak_signal_kick[identity] = settings
+            self._save_state()
+            if messages:
+                session.queue_push(messages)
+        self.record(identity, "weak_signal_kick_saved", "Weak signal kick settings saved")
+        return True
+
+    def _live_config_file(
+        self,
+        identity: str,
+        networks: dict[str, wp.WifiNetwork],
+        txids,
+        weak_signal_kick: dict[str, wp.WeakSignalKick] | None,
+    ) -> list[bytes]:
+        mac = self._ap_mac(identity)
+        if mac is None:
+            return []
+        version = self._sync_version + 1
+        messages = control.sync_notify_messages((next(txids), next(txids)), version)
+        messages.append(control.config_file_message(
+            next(txids), mac, networks, self.ac_identity, weak_signal_kick,
+        ))
+        self._sync_version = version
+        return messages
+
     def _apply(self, identity: str, names: list[str], country: str | None) -> bool:
         names = [wp.DEFAULT_PROFILE] + [n for n in names if n != wp.DEFAULT_PROFILE]
         networks = self._merge_profiles(names)
         if networks is None:
             return False
         enabled = {slot: n for slot, n in networks.items() if n.enabled}
-        old = self._networks_for_identity(identity)
         with self._lock:
             if identity not in self._adopted:
                 return False
+            old = self._networks_for_identity(identity)
             old_country = self._device_country.get(identity)
             self._device_profile[identity] = list(names)
             self._device_networks[identity] = networks
@@ -377,7 +417,13 @@ class Controller:
                 self._devices[identity]["profiles"] = list(names)
             if not live and session is not None:
                 self._sessions.pop(remote, None)
+            if live and messages:
+                messages += self._live_config_file(
+                    identity, enabled, txids, self._device_weak_signal_kick.get(identity),
+                )
             self._save_state()
+            if live and messages:
+                session.queue_push(messages)
         self.record(identity, "profiles_selected", "Profiles selected", {
             "profiles": list(names),
             "mode": "live" if live and messages else "no_change" if live
@@ -385,14 +431,6 @@ class Controller:
         })
         if live:
             LOG.info("pushing %d WLAN message(s) to %s on its live session", len(messages), identity)
-            if messages:
-                mac = self._ap_mac(identity)
-                if mac:
-                    self._sync_version += 1
-                    self._save_state()
-                    messages += control.sync_notify_messages((next(txids), next(txids)), self._sync_version)
-                    messages.append(control.config_file_message(next(txids), mac, enabled))
-                session.queue_push(messages)
         elif session is not None:
             LOG.info("reconnecting %s to apply profiles %s", identity, names)
             session.close()
@@ -967,6 +1005,7 @@ class Controller:
                     on_wlan_failed=lambda slot, code, identity=identity: self._mark_wlan_failed(identity, slot, code),
                     ap_mac=self._ap_mac(identity),
                     ac_identity=self.ac_identity,
+                    weak_signal_kick=self._device_weak_signal_kick.get(identity),
                 )
                 self._sessions[remote] = session
                 self._close_stale_sessions(remote)
@@ -1128,6 +1167,7 @@ class Controller:
                     "stations": self._stations_locked(device.get("identity", "")),
                     "led": self._led.get(device.get("identity", "")),
                     "country": self._device_country.get(device.get("identity", "")),
+                    "weak_signal_kick": self._device_weak_signal_kick.get(device.get("identity", ""), {}),
                 }
                 for device in sorted(self._devices.values(), key=lambda item: item["base_mac"])
             ]

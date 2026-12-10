@@ -113,6 +113,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         country = call.data["country"]
         await _run(call, lambda controller, identity, _call: controller.set_country(identity, country))
 
+    async def set_weak_signal_kick(call: ServiceCall) -> None:
+        settings = call.data["settings"]
+        await _run(call, lambda controller, identity, _call: controller.set_weak_signal_kick(identity, settings))
+
     ap_schema = vol.Schema({vol.Required("identity"): cv.string})
     hass.services.async_register(DOMAIN, "reboot", reboot_ap, schema=ap_schema)
     hass.services.async_register(DOMAIN, "factory_reset", factory_reset_ap, schema=ap_schema)
@@ -123,6 +127,19 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.services.async_register(
         DOMAIN, "set_country", set_country,
         schema=vol.Schema({vol.Required("identity"): cv.string, vol.Required("country"): cv.string}),
+    )
+    weak_signal_band = vol.Schema({
+        vol.Required("enabled"): cv.boolean,
+        vol.Required("threshold"): vol.All(int, vol.Range(min=-100, max=-1)),
+    })
+    hass.services.async_register(
+        DOMAIN, "set_weak_signal_kick", set_weak_signal_kick,
+        schema=ap_schema.extend({
+            vol.Required("settings"): {
+                vol.Required("2.4GHz"): weak_signal_band,
+                vol.Required("5GHz"): weak_signal_band,
+            },
+        }),
     )
 
     async def upgrade_ap(call: ServiceCall) -> None:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import deque
 from pathlib import Path
 from typing import Callable
 
@@ -44,6 +45,7 @@ class DtlsSession:
         on_report: Callable[[], None] | None = None,
         ap_mac: bytes | None = None,
         ac_identity=None,
+        weak_signal_kick: dict[str, wp.WeakSignalKick] | None = None,
     ) -> None:
         from .dtls import DtlsServer
 
@@ -73,12 +75,13 @@ class DtlsSession:
         self._ac_identity = ac_identity
         self._config = control.ConfigSequence(
             local_ip, country=country, networks=self._networks_for(), ap_mac=ap_mac, identity=ac_identity,
+            weak_signal_kick=weak_signal_kick,
         )
         self._plaintext: list[bytes] = []
         self._awaiting: bytes | None = None
         self._awaiting_at = 0.0
         self._awaiting_tries = 0
-        self._push_queue: list[bytes] = []
+        self._push_queue: deque[list[bytes]] = deque()
         self._fragment_id = 0
         LOG.info("DTLS session started for %s", remote)
 
@@ -238,7 +241,7 @@ class DtlsSession:
         self._awaiting_tries = 1
 
     def queue_push(self, messages: list[bytes]) -> None:
-        self._push_queue.extend(messages)
+        self._push_queue.append(messages)
 
     def reboot(self, txid: int) -> bool:
         if not self.established:
@@ -288,8 +291,8 @@ class DtlsSession:
     def _drain_push(self) -> None:
         if not self._push_queue:
             return
-        queued, self._push_queue = self._push_queue, []
-        self._config.extend(queued)
+        while self._push_queue:
+            self._config.extend(self._push_queue.popleft())
         if self._awaiting is None and self._config.started:
             first = self._config.next()
             if first is not None:

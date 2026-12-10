@@ -261,8 +261,25 @@ _SYSTEM = {"system": {"global_config": {"mngt_mode": "1", "controller_detect_mod
 _FIREWALL = b'{"redirect":[ ]}'
 
 
-def wireless_file(networks: dict[str, wp.WifiNetwork], model: bytes | None = None) -> bytes:
+def wireless_file(
+    networks: dict[str, wp.WifiNetwork],
+    model: bytes | None = None,
+    weak_signal_kick: dict[str, wp.WeakSignalKick] | None = None,
+) -> bytes:
     wireless = {"wlan_serv": [wlan_serv(wp.SLOT_BY_NAME[name], n) for name, n in networks.items()], **_TEMPLATE}
+    if weak_signal_kick:
+        radios = []
+        for entry in _TEMPLATE["radio_entry"]:
+            radio_key, radio = next(iter(entry.items()))
+            setting = weak_signal_kick.get(radio["radio_name"])
+            if setting is not None:
+                radio = {
+                    **radio,
+                    "rssi_weak_kick": "1" if setting["enabled"] else "0",
+                    "rssi_weak_kick_val": str(setting["threshold"]),
+                }
+            radios.append({radio_key: radio})
+        wireless["radio_entry"] = radios
     dump = lambda value: json.dumps(value, separators=(",", ":")).encode()
     return build(model or MODEL, {"system": dump(_SYSTEM), "wireless": dump(wireless), "firewall": _FIREWALL})
 

@@ -197,6 +197,7 @@ class TpacPanel extends HTMLElement {
       editDefault: [],
       managing: new Set(),
       countryDialog: null, // { identity, value } while the country dialog is open
+      weakSignalDialog: null,
       pendingProfile: new Map(),
       detailsOpen: new Set(),
       busy: new Set(),
@@ -294,6 +295,9 @@ class TpacPanel extends HTMLElement {
       "country-open": () => this._openCountry(d.identity, d.country),
       "country-cancel": () => { this._ui.countryDialog = null; this.render(); },
       "country-apply": () => this._applyCountry(),
+      "weak-signal-open": () => this._openWeakSignal(d.identity, JSON.parse(d.settings)),
+      "weak-signal-cancel": () => { this._ui.weakSignalDialog = null; },
+      "weak-signal-apply": () => this._applyWeakSignal(),
       "details-toggle": () => this._toggle(this._ui.detailsOpen, d.identity),
       "network-toggle": () => this._toggle(this._ui.networkOpen, d.ssid),
       "offline-toggle": () => { this._ui.offlineOpen = !this._ui.offlineOpen; this.render(); },
@@ -322,6 +326,7 @@ class TpacPanel extends HTMLElement {
     const { field, list, index } = el.dataset;
     if (field === "draftName") this._ui.draftName = el.value;
     else if (field === "duplicateValue") this._ui.duplicateValue = el.value;
+    else if (field === "weakSignalThreshold") this._ui.weakSignalDialog.settings[el.dataset.radio].threshold = el.value;
     else if (list) this._ui[list][parseInt(index, 10)][field] = el.value;
   }
 
@@ -330,6 +335,8 @@ class TpacPanel extends HTMLElement {
     const { field, list, index, band } = el.dataset;
     if (field === "countryPick") {
       this._ui.countryDialog.value = el.value;
+    } else if (field === "weakSignalEnabled") {
+      this._ui.weakSignalDialog.settings[el.dataset.radio].enabled = el.checked;
     } else if (band) {
       this._ui[list][parseInt(index, 10)].bands[band] = el.checked;
       this.render();
@@ -471,9 +478,11 @@ class TpacPanel extends HTMLElement {
     this.render();
     try {
       await this._hass.callService("tpac", service, data);
+      return true;
     } catch (err) {
       // The service explains a refusal, e.g. an AP that is not connected cannot be rebooted.
       alert(err.message || String(err));
+      return false;
     } finally {
       if (busyKey) this._ui.busy.delete(busyKey);
       this.render();
@@ -932,8 +941,10 @@ class TpacPanel extends HTMLElement {
         }).join("")
       : '<span class="sub">No profiles saved yet.</span>';
     const countryDialog = this._ui.countryDialog?.identity === identity ? this._countryDialog(identity) : "";
+    const weakSignalDialog = this._ui.weakSignalDialog?.identity === identity ? this._weakSignalDialog(identity) : "";
     return `<div class="manage">
       ${countryDialog}
+      ${weakSignalDialog}
       <p class="label">Wi-Fi profiles</p>
       <div class="chips">${chips}</div>
       ${pending ? `<div class="row"><span class="sub">Not applied yet</span><button class="btn btn-primary" data-action="apply-now" data-identity="${this.escape(identity)}">Apply</button></div>` : ""}
@@ -944,6 +955,7 @@ class TpacPanel extends HTMLElement {
           <button class="btn btn-text btn-warn" data-action="factory-reset" data-identity="${this.escape(identity)}">Factory reset</button>
           <button class="btn btn-text" data-action="check-update" data-identity="${this.escape(identity)}" ${this._ui.updates.get(identity)?.state === "checking" ? "disabled" : ""}>Check updates</button>
           <button class="btn btn-text" data-action="country-open" data-identity="${this.escape(identity)}" data-country="${this.escape(a.country || "")}">${a.country ? `Country ${this.escape(a.country)}` : "Set country"}</button>
+          <button class="btn btn-text" data-action="weak-signal-open" data-identity="${this.escape(identity)}" data-settings="${this.escape(JSON.stringify(a.weak_signal_kick || {}))}">Weak signal kick</button>
         </div>
         <button class="btn btn-text btn-danger" data-action="forget" data-identity="${this.escape(identity)}" ${busyForget ? "disabled" : ""}>${busyForget ? "Forgetting…" : "Forget"}</button>
       </div>
@@ -990,6 +1002,59 @@ class TpacPanel extends HTMLElement {
     const { identity, value } = this._ui.countryDialog;
     this._ui.countryDialog = null;
     this._call("set_country", { identity, country: value }, `country:${identity}`);
+  }
+
+  _openWeakSignal(identity, current) {
+    const settings = Object.fromEntries(BANDS.map((band) => [
+      band, { enabled: current[band]?.enabled ?? false, threshold: current[band]?.threshold ?? -75 },
+    ]));
+    this._ui.weakSignalDialog = { identity, settings };
+  }
+
+  _weakSignalDialog(identity) {
+    const { settings, error } = this._ui.weakSignalDialog;
+    const busy = this._ui.busy.has(`weak-signal:${identity}`);
+    const disabled = busy ? "disabled" : "";
+    const radios = BANDS.map((band) => {
+      const { enabled, threshold } = settings[band];
+      return `<fieldset class="weak-signal-radio" ${disabled}>
+        <legend>${band}</legend>
+        <label><input type="checkbox" data-field="weakSignalEnabled" data-radio="${band}" ${enabled ? "checked" : ""}> Enable</label>
+        <label>Threshold (dBm)
+          <input class="input" type="number" min="-100" max="-1" step="1" required
+                 data-field="weakSignalThreshold" data-radio="${band}" value="${this.escape(threshold)}">
+        </label>
+      </fieldset>`;
+    }).join("");
+    return `<div class="modal-backdrop">
+      <div class="card modal" role="dialog" aria-modal="true" aria-label="Weak signal kick">
+        <h3>Weak signal kick</h3>
+        <p class="sub">Applies to all clients on the selected radio. Offline APs get the settings when they reconnect.</p>
+        ${radios}
+        ${error ? `<p class="sub" role="alert">${error}</p>` : ""}
+        <div class="row spread">
+          <button class="btn btn-text" data-action="weak-signal-cancel" ${disabled}>Cancel</button>
+          <button class="btn btn-primary" data-action="weak-signal-apply" data-identity="${this.escape(identity)}" ${disabled}>${busy ? "Saving…" : "Apply"}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  async _applyWeakSignal() {
+    const dialog = this._ui.weakSignalDialog;
+    const { identity, settings } = dialog;
+    for (const input of this.querySelectorAll('[data-field="weakSignalThreshold"]')) {
+      if (!input.validity.valid) {
+        dialog.error = "Enter a whole-number threshold from -100 to -1 dBm for each radio.";
+        return;
+      }
+    }
+    dialog.error = "";
+    const payload = Object.fromEntries(BANDS.map((band) => [
+      band, { enabled: settings[band].enabled, threshold: Number(settings[band].threshold) },
+    ]));
+    const saved = await this._call("set_weak_signal_kick", { identity, settings: payload }, `weak-signal:${identity}`);
+    if (saved) this._ui.weakSignalDialog = null;
   }
 
   /** The access point's entity icon, colored by status.  Without an icon, the status dot. */
@@ -1407,6 +1472,8 @@ class TpacPanel extends HTMLElement {
       .led-toggle:disabled { opacity: 0.5; cursor: default; }
       .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.4); padding: 16px; }
       .modal { width: min(360px, 100%); }
+      .weak-signal-radio { display: grid; gap: 8px; margin: 12px 0; border: 1px solid var(--divider-color); border-radius: 8px; }
+      .weak-signal-radio .input { width: 100%; box-sizing: border-box; }
       .tag-on { background: color-mix(in srgb, var(--success-color, #43a047) 16%, transparent); color: var(--success-color, #43a047); }
       .chip { border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 12px; }
       .chip:disabled { cursor: default; opacity: 0.7; }

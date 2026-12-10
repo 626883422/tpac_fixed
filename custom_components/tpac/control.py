@@ -119,10 +119,13 @@ class ConfigSequence:
         networks: dict[str, wp.WifiNetwork] | None = None,
         ap_mac: bytes | None = None,
         identity=None,
+        weak_signal_kick: dict[str, wp.WeakSignalKick] | None = None,
     ) -> None:
         self._pending = _build_sequence(networks)
-        if networks and ap_mac:
-            self._pending.append(config_file_message(_FILE_TXID, ap_mac, networks, identity))
+        if ap_mac and (networks or weak_signal_kick):
+            self._pending.append(config_file_message(
+                _FILE_TXID, ap_mac, networks or {}, identity, weak_signal_kick,
+            ))
         self._local_ip = local_ip
         self._country = country
         self._started = False
@@ -164,9 +167,15 @@ class ConfigSequence:
         return message
 
 
-def config_file_message(txid: int, ap_mac: bytes, networks: dict[str, wp.WifiNetwork], identity=None) -> bytes:
+def config_file_message(
+    txid: int,
+    ap_mac: bytes,
+    networks: dict[str, wp.WifiNetwork],
+    identity=None,
+    weak_signal_kick: dict[str, wp.WeakSignalKick] | None = None,
+) -> bytes:
     model = identity.config_model if identity is not None else None
-    return cf.message(txid, ap_mac, cf.wireless_file(networks, model))
+    return cf.message(txid, ap_mac, cf.wireless_file(networks, model, weak_signal_kick))
 
 
 _SYNC_NAME = b"admin/system/nonmesh_config"

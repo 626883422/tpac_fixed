@@ -124,3 +124,19 @@ set_country:
       required: true
       selector:
         text:
+set_weak_signal_kick:
+  name: Set weak signal kick
+  description: Save the weak signal kick settings for both radios of an AP.
+  fields:
+    identity:
+      name: Identity
+      description: Base MAC address of the access point.
+      required: true
+      selector:
+        text:
+    settings:
+      name: Radio settings
+      description: Supply enabled and threshold (integer dBm) for both 2.4GHz and 5GHz.
+      required: true
+      selector:
+        object:

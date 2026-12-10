@@ -6,6 +6,7 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
+from typing import TypedDict
 
 from . import capwap_control as cc
 
@@ -64,6 +65,11 @@ for _radio, _band in ((1, "2.4GHz"), (2, "5GHz")):
 SLOTS.sort(key=lambda slot: (slot.radio_id, slot.wlan_id))
 SLOT_BY_NAME = {slot.name: slot for slot in SLOTS}
 SLOT_BY_KEY = {slot.query_key: slot for slot in SLOTS}
+
+
+class WeakSignalKick(TypedDict):
+    enabled: bool
+    threshold: int
 
 
 @dataclass

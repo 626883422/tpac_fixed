@@ -30,7 +30,7 @@ SNAPSHOT_KEYS = (
     "source_mac", "base_mac", "serial_number", "source_ip", "protocol", "status", "profiles",
     "model", "system_name", "system_description", "chassis_id", "management_address", "wtp_name",
     "hardware", "firmware", "country", "max_radios", "radios_in_use", "mount_type", "channels",
-    "port_id",
+    "port_id", "weak_signal_kick",
 )
 
 
@@ -213,6 +213,7 @@ class AccessPoint(NetworkDevice, SensorEntity):
                 "stations",
                 "led",
                 "country",
+                "weak_signal_kick",
                 "connected",
                 "last_report",
             )
